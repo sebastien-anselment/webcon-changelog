@@ -1,0 +1,220 @@
+// Theme selection for every page. Loaded in <head> so the theme is applied
+// before the first paint; the switcher is built once the page is parsed.
+(() => {
+  'use strict';
+  const KEY = 'webconChangelogTheme';
+  const root = document.documentElement;
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+
+  // First Sunday of Advent: the fourth Sunday before 25 December.
+  function firstAdvent(year) {
+    const christmas = new Date(year, 11, 25);
+    const back = christmas.getDay() === 0 ? 28 : christmas.getDay() + 21;
+    return new Date(year, 11, 25 - back);
+  }
+
+  // Seasonal themes are offered only in their season (visitor's local date).
+  function seasonal(today = new Date()) {
+    const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const year = day.getFullYear();
+    const xmasStart = firstAdvent(year);
+    const xmasEnd = new Date(year, 11, 26);
+    if (day >= xmasStart && day <= xmasEnd) return ['xmas'];
+    const newYear = (day.getMonth() === 11 && day.getDate() >= 27) || (day.getMonth() === 0 && day.getDate() === 1);
+    return newYear ? ['newyear'] : [];
+  }
+
+  const THEMES = [
+    { id: 'light', label: 'Light', group: 'Mode', colors: ['#f5f7fa', '#143d62'] },
+    { id: 'dark', label: 'Dark', group: 'Mode', colors: ['#0f1620', '#2f7fc1'] },
+    { id: 'system', label: 'System', group: 'Mode', colors: ['#f5f7fa', '#0f1620'] },
+    { id: 'neon', label: 'Neon sunset', group: 'Fun', colors: ['#476186', '#a577a6', '#fdac8f', '#febc5c'] },
+    { id: 'xmas', label: 'Christmas', group: 'Fun', seasonal: true, colors: ['#0f3d2e', '#b8322a', '#f3d36b', '#fbf7f0'] },
+    { id: 'newyear', label: "New Year's Eve", group: 'Fun', seasonal: true, colors: ['#070912', '#f5c542', '#ff6fb5', '#6fd3ff'] },
+  ];
+
+  function available() {
+    const season = seasonal();
+    return THEMES.filter((t) => !t.seasonal || season.includes(t.id));
+  }
+
+  function stored() {
+    let value = null;
+    try {
+      value = localStorage.getItem(KEY);
+    } catch (e) {}
+    return available().some((t) => t.id === value) ? value : 'system';
+  }
+
+  function apply(choice) {
+    root.dataset.theme = choice === 'system' ? (dark.matches ? 'dark' : 'light') : choice;
+    root.dataset.themeChoice = choice;
+  }
+
+  apply(stored());
+  dark.addEventListener('change', () => {
+    if (root.dataset.themeChoice === 'system') apply('system');
+  });
+
+  const ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 1 9-9c0 2.5-2 3.5-3.5 3.5H15a2 2 0 0 0-1.5 3.3c.4.5.5 1 .5 1.2 0 .6-.9 1-2 1z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/><circle cx="17" cy="11" r="1"/></svg>';
+
+  function build(slot) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'theme-switcher';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.innerHTML = ICON;
+    button.setAttribute('aria-label', 'Colour theme');
+    button.setAttribute('title', 'Colour theme');
+    button.setAttribute('aria-haspopup', 'true');
+    button.setAttribute('aria-expanded', 'false');
+    const menu = document.createElement('div');
+    menu.className = 'theme-menu ' + (slot.dataset.themeSlot === 'up' ? 'up' : 'down');
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+    let group = null;
+    for (const theme of available()) {
+      if (theme.group !== group) {
+        if (group) menu.insertAdjacentHTML('beforeend', '<div class="theme-separator"></div>');
+        const heading = document.createElement('div');
+        heading.className = 'theme-group';
+        heading.textContent = theme.group;
+        menu.append(heading);
+        group = theme.group;
+      }
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.dataset.theme = theme.id;
+      const swatch = document.createElement('span');
+      swatch.className = 'theme-swatch';
+      for (const color of theme.colors) {
+        const bar = document.createElement('i');
+        bar.style.background = color;
+        swatch.append(bar);
+      }
+      const label = document.createElement('span');
+      label.textContent = theme.label;
+      item.append(swatch, label);
+      item.addEventListener('click', () => {
+        apply(theme.id);
+        try {
+          localStorage.setItem(KEY, theme.id);
+        } catch (e) {}
+        sync();
+        close();
+      });
+      menu.append(item);
+    }
+    function sync() {
+      for (const item of menu.querySelectorAll('[data-theme]'))
+        item.setAttribute('aria-checked', String(item.dataset.theme === root.dataset.themeChoice));
+    }
+    function close() {
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    }
+    button.addEventListener('click', () => {
+      const opening = menu.hidden;
+      sync();
+      menu.hidden = !opening;
+      button.setAttribute('aria-expanded', String(opening));
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!wrapper.contains(e.target)) close();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        close();
+        button.focus();
+      }
+    });
+    wrapper.append(button, menu);
+    slot.append(wrapper);
+  }
+
+  // The scene background ends at the top edge of the fixed footer bar, whose
+  // height differs between overview pages, entry pages and screen widths.
+  function trackFooter() {
+    const footer = document.querySelector('nav.pager, .webcon-nav');
+    const set = () => root.style.setProperty('--scene-footer', (footer ? footer.offsetHeight : 0) + 'px');
+    set();
+    if (footer && 'ResizeObserver' in window) new ResizeObserver(set).observe(footer);
+  }
+
+  // Sticky page header: its height for sticky table headings and jump targets,
+  // and a slimmer header once the page is scrolled (with hysteresis, because
+  // the header shrinking moves the content).
+  function trackHeader() {
+    const header = document.querySelector('body > header');
+    if (!header) return;
+    // Lines that collapse get their height as --line-h, so CSS can animate it.
+    const lines = header.querySelectorAll(':scope > p, #subtitle');
+    const set = () => {
+      root.style.setProperty('--header-h', header.offsetHeight + 'px');
+      lines.forEach((line) => line.style.setProperty('--line-h', line.scrollHeight + 'px'));
+    };
+    set();
+    if ('ResizeObserver' in window) new ResizeObserver(set).observe(header, { box: 'border-box' });
+    // The tool buttons switch from a column to a row: animate that jump by
+    // moving them from their old to their new place (FLIP).
+    const tools = header.querySelector('.header-tools');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const toggle = (on) => {
+      const items = tools && !still.matches ? [...tools.children] : [];
+      const before = items.map((item) => item.getBoundingClientRect());
+      root.classList.toggle('scrolled', on);
+      items.forEach((item, i) => {
+        const after = item.getBoundingClientRect();
+        const dx = before[i].left - after.left;
+        const dy = before[i].top - after.top;
+        if (dx || dy) {
+          item.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+            duration: 250,
+            easing: 'ease',
+          });
+        }
+      });
+    };
+    let scrolled = false;
+    const update = () => {
+      const y = window.scrollY;
+      if (!scrolled && y > 60) scrolled = true;
+      else if (scrolled && y < 8) scrolled = false;
+      else return;
+      toggle(scrolled);
+    };
+    update();
+    addEventListener('scroll', update, { passive: true });
+  }
+
+  // Container for the animated parts of the Neon sunset scene (shown by CSS
+  // only in that theme). Decorative, so hidden from assistive technology.
+  function addSceneEffects() {
+    if (document.querySelector('.scene-fx')) return;
+    const fx = document.createElement('div');
+    fx.className = 'scene-fx';
+    fx.setAttribute('aria-hidden', 'true');
+    // Sun, sea, up to seven palms (trunk with the crown as child), dusk and
+    // birds; the generated CSS places and animates them.
+    // Drawing order: sun, sea (waves, surf, reflection), palms, dusk over all
+    // of them (so moving and static palms darken alike), birds.
+    let html =
+      '<span class="fx-sun"><i></i></span><span class="fx-waves-a"></span>' +
+      '<span class="fx-waves-b"></span><span class="fx-foam"></span><span class="fx-glitter"></span>';
+    for (let n = 1; n <= 7; n++) html += `<span class="fx-palm-${n}"><i></i></span>`;
+    fx.innerHTML = html + '<span class="fx-dusk"></span><span class="fx-birds"><i></i><i></i><i></i></span>';
+    document.body.prepend(fx);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-theme-slot]').forEach(build);
+    trackFooter();
+    trackHeader();
+    addSceneEffects();
+  });
+
+  // Exposed for tests.
+  window.webconTheme = { firstAdvent, seasonal };
+})();

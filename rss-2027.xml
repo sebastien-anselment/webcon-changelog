@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss version="2.0">
+  <channel>
+    <title>WEBCON 2027 Changelog builds</title>
+    <link>https://sebastien-anselment.github.io/webcon-changelog/</link>
+    <description>Unofficial WEBCON 2027 English Standalone build notifications</description>
+    <language>en</language>
+    <item>
+      <title>WEBCON 2027.1.1.24 released</title>
+      <link>https://sebastien-anselment.github.io/webcon-changelog/2027.1.1.24/index.html</link>
+      <guid isPermaLink="false">webcon-standalone-2027.1.1.24</guid>
+      <pubDate>Wed, 25 Nov 2026 12:00:00 GMT</pubDate>
+      <description>English standalone WEBCON 2027.1.1.24. Release Date: 25.11.2026. Original Release PDF: https://community.webcon.com/download/changelog/507?q=63e9aee</description>
+    </item>
+  </channel>
+</rss>

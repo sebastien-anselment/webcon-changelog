@@ -1,0 +1,616 @@
+(() => {
+  'use strict';
+  let data = [];
+  // Page-specific settings come from the data attributes of this script tag.
+  const config = document.currentScript.dataset;
+  const catalogUrl = config.catalog;
+  const textBase = config.textBase;
+  const fixedBuild = config.build || null;
+  const loadedYears = new Map();
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    year: new Set(),
+    build: new Set(),
+    category: new Set(),
+    component: new Set(),
+    q: '',
+    sort: 'default',
+    direction: 0,
+    group: '',
+  };
+  let renderToken = 0,
+    nextBatch = null,
+    searchGeneration = 0;
+  const cmp = (a, b) =>
+    String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+  const version = (a, b) => {
+    const x = String(a).split('.').map(Number),
+      y = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++)
+      if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    return 0;
+  };
+  // Cards in or near the viewport get class deco-live: themes animate their
+  // decoration only there (see webcon-theme.css).
+  const liveCards =
+    'IntersectionObserver' in window
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) entry.target.classList.toggle('deco-live', entry.isIntersecting);
+          },
+          { rootMargin: '200px' },
+        )
+      : null;
+  const order = new Map();
+  const values = { year: [], build: [], category: [], component: [] };
+  const widgets = { year: [], build: [], category: [], component: [] };
+  const labels = { year: 'Year', build: 'Build', category: 'Category', component: 'Component' };
+  function initializeValues() {
+    order.clear();
+    for (const x of data) {
+      const rank = Number(x.categoryOrder ?? (Number(String(x.section || '').split('.')[0]) || 999));
+      order.set(x.category, Math.min(order.get(x.category) ?? 999, rank));
+    }
+    values.year = [...new Set(data.map((x) => String(x.year)))].sort((a, b) => Number(b) - Number(a));
+    values.build = [...new Set(data.map((x) => x.build))].sort((a, b) => version(b, a));
+    values.category = [...new Set(data.map((x) => x.category))].sort(
+      (a, b) => order.get(a) - order.get(b) || cmp(a, b),
+    );
+    values.component = [...new Set(data.map((x) => x.component))].sort(cmp);
+  }
+  function clearYearQuery() {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('year')) {
+      url.searchParams.delete('year');
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    }
+  }
+  function multiSelect(field, where) {
+    const details = document.createElement('details');
+    details.className = 'multi';
+    const summary = document.createElement('summary');
+    summary.textContent = 'All';
+    summary.setAttribute('aria-label', field + ' filter');
+    const choices = document.createElement('div');
+    choices.className = 'choices';
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.textContent = 'Clear selection';
+    clear.addEventListener('click', () => {
+      state[field].clear();
+      if (field === 'year') clearYearQuery();
+      sync();
+      render();
+    });
+    choices.append(clear);
+    let search = null;
+    if (field === 'build') {
+      search = document.createElement('input');
+      search.type = 'search';
+      search.className = 'choice-search';
+      search.placeholder = 'Search builds...';
+      search.setAttribute('aria-label', 'Search available builds');
+      search.addEventListener('input', updateBuildChoices);
+      search.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          details.open = false;
+          summary.focus();
+        }
+      });
+      choices.append(search);
+    }
+    const list = document.createElement('div');
+    list.className = 'choice-list';
+    for (const value of values[field]) {
+      const label = document.createElement('label');
+      label.dataset.value = value;
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = value;
+      box.dataset.field = field;
+      box.addEventListener('change', () => {
+        if (box.checked) state[field].add(value);
+        else state[field].delete(value);
+        if (field === 'year') clearYearQuery();
+        sync();
+        requestAnimationFrame(render);
+      });
+      label.append(box, document.createTextNode(value || '(empty)'));
+      list.append(label);
+    }
+    choices.append(list);
+    details.append(summary, choices);
+    $(where).append(details);
+    details.addEventListener('toggle', () => {
+      if (!details.open) return;
+      document.querySelectorAll('details.multi').forEach((d) => {
+        if (d !== details) d.open = false;
+      });
+      choices.style.left = '0';
+      choices.style.top = 'calc(100% + 3px)';
+      const longest = Math.max(0, ...values[field].map((v) => v.length));
+      const desired = Math.min(560, Math.max(280, longest * 7.8 + 52, details.clientWidth));
+      choices.style.width = Math.max(160, Math.min(desired, window.innerWidth - 24)) + 'px';
+      const bounds = choices.getBoundingClientRect();
+      if (bounds.right > window.innerWidth - 12)
+        choices.style.left = Math.min(0, window.innerWidth - 12 - bounds.right) + 'px';
+      if (search) {
+        search.value = '';
+        updateBuildChoices();
+        search.focus();
+      }
+      requestAnimationFrame(() => {
+        const selected = [...list.querySelectorAll('input:checked')].find(
+          (input) => !input.closest('label').hidden,
+        );
+        if (selected) {
+          const label = selected.closest('label');
+          list.scrollTop = Math.max(
+            0,
+            label.offsetTop - list.offsetTop - (list.clientHeight - label.offsetHeight) / 2,
+          );
+        } else list.scrollTop = 0;
+      });
+    });
+    widgets[field].push(details);
+  }
+  document.addEventListener('pointerdown', (event) => {
+    // In the filter sheet (phones) the lists open in place; closing one there
+    // would move the sheet's buttons under the finger.
+    if (event.target.closest('.filters.open')) return;
+    document.querySelectorAll('details.multi[open]').forEach((d) => {
+      if (!d.contains(event.target)) d.open = false;
+    });
+  });
+  function updateBuildChoices() {
+    const allowed = new Set(
+      values.build.filter((build) => !state.year.size || state.year.has(build.split('.')[0])),
+    );
+    for (const build of [...state.build]) if (!allowed.has(build)) state.build.delete(build);
+    for (const details of widgets.build) {
+      const search = details.querySelector('.choice-search');
+      const query = search ? search.value.trim().toLowerCase() : '';
+      details.querySelectorAll('.choice-list label').forEach((label) => {
+        label.hidden =
+          !allowed.has(label.dataset.value) || !label.dataset.value.toLowerCase().includes(query);
+      });
+    }
+  }
+  function sync() {
+    updateBuildChoices();
+    for (const field of ['year', 'build', 'category', 'component'])
+      for (const details of widgets[field]) {
+        const selected = state[field],
+          summary = details.querySelector('summary');
+        summary.textContent =
+          labels[field] +
+          ': ' +
+          (selected.size
+            ? [...selected].sort(field === 'build' ? (a, b) => version(b, a) : cmp).join(', ')
+            : 'All');
+        summary.title = summary.textContent;
+        details
+          .querySelectorAll('input[type=checkbox]')
+          .forEach((box) => (box.checked = selected.has(box.value)));
+      }
+    if ($('qTop').value !== state.q) $('qTop').value = state.q;
+    renderChips();
+    document.querySelectorAll('[data-sort]').forEach((button) => {
+      const key = button.dataset.sort;
+      const arrow =
+        state.sort === key ? (state.direction === 1 ? '↑' : state.direction === -1 ? '↓' : '↕') : '↕';
+      button.textContent = button.textContent.replace(/ [↑↓↕]$/, '') + ' ' + arrow;
+    });
+  }
+  // Active filters as removable chips below the bar, and their number on the
+  // Filters button (phones).
+  function renderChips() {
+    const groups = [];
+    let count = 0;
+    const chip = (text, label, remove) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chip';
+      button.textContent = text;
+      button.setAttribute('aria-label', 'Remove ' + label + ' filter ' + text);
+      button.addEventListener('click', () => {
+        remove();
+        sync();
+        render();
+      });
+      return button;
+    };
+    const group = (label, buttons) => {
+      const box = document.createElement('span');
+      box.className = 'chip-group';
+      const name = document.createElement('span');
+      name.className = 'chip-label';
+      name.textContent = label;
+      box.append(name, ...buttons);
+      groups.push(box);
+    };
+    if (state.q.trim()) group('Search', [chip('“' + state.q.trim() + '”', 'search', () => (state.q = ''))]);
+    for (const field of ['year', 'build', 'category', 'component']) {
+      const selected = [...state[field]].sort(field === 'build' ? (a, b) => version(b, a) : cmp);
+      if (!selected.length) continue;
+      count += selected.length;
+      group(
+        labels[field],
+        selected.map((value) =>
+          chip(value || '(empty)', labels[field], () => {
+            state[field].delete(value);
+            if (field === 'year') clearYearQuery();
+          }),
+        ),
+      );
+    }
+    if (state.group) {
+      count++;
+      group('Group by', [
+        chip(labels[state.group] || state.group, 'grouping', () => {
+          state.group = '';
+          $('group').value = '';
+        }),
+      ]);
+    }
+    $('chips').replaceChildren(...groups);
+    $('chips').hidden = !groups.length;
+    $('filterCount').textContent = count;
+    $('filterCount').hidden = !count;
+  }
+  function wildcard(q, text) {
+    if (!q) return true;
+    const pattern = q
+      .toLowerCase()
+      .split('%')
+      .map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*');
+    try {
+      return new RegExp(pattern, 'i').test(text);
+    } catch {
+      return text.toLowerCase().includes(q.toLowerCase());
+    }
+  }
+  function filtered() {
+    return data.filter(
+      (x) =>
+        ['year', 'build', 'category', 'component'].every(
+          (f) => !state[f].size || state[f].has(String(x[f])),
+        ) && wildcard(state.q, [x.title, x.text, x.category, x.component, x.build].join(' ')),
+    );
+  }
+  function sorted(rows) {
+    return rows.sort((a, b) => {
+      if (state.sort === 'default' || state.direction === 0)
+        return (
+          version(b.build, a.build) ||
+          Number(a.categoryOrder ?? 999) - Number(b.categoryOrder ?? 999) ||
+          Number(a.ordinal ?? 0) - Number(b.ordinal ?? 0)
+        );
+      const key = state.sort,
+        dir = state.direction;
+      let result;
+      if (['year', 'images', 'pages'].includes(key))
+        result =
+          (Number(key === 'pages' ? a.pages[0] : a[key]) || 0) -
+          (Number(key === 'pages' ? b.pages[0] : b[key]) || 0);
+      else if (key === 'build') result = version(a.build, b.build);
+      else result = cmp(a[key], b[key]);
+      return dir * result || version(b.build, a.build);
+    });
+  }
+  async function loadTexts() {
+    const years = fixedBuild ? [fixedBuild.split('.')[0]] : state.year.size ? [...state.year] : values.year;
+    const missing = years.filter((year) => !loadedYears.has(year));
+    await Promise.all(
+      missing.map(async (year) => {
+        const promise = fetch(textBase + 'text-' + encodeURIComponent(year) + '.json')
+          .then((response) => {
+            if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + year);
+            return response.json();
+          })
+          .catch((error) => {
+            loadedYears.delete(year);
+            throw error;
+          });
+        loadedYears.set(year, promise);
+        await promise;
+      }),
+    );
+    const texts = await Promise.all(years.map((year) => loadedYears.get(year)));
+    const byYear = new Map(years.map((year, i) => [year, texts[i]]));
+    for (const row of data) {
+      const chunk = byYear.get(String(row.year));
+      if (chunk) row.text = chunk[row.id] ?? '';
+    }
+  }
+  async function render() {
+    const generation = ++searchGeneration;
+    if (state.q.trim()) {
+      $('count').textContent = 'Loading full-text data…';
+      try {
+        await loadTexts();
+      } catch (error) {
+        if (generation === searchGeneration) {
+          $('count').textContent = 'Unable to load full-text data: ' + error.message;
+          $('rows').replaceChildren();
+        }
+        return;
+      }
+    }
+    if (generation === searchGeneration) renderNow();
+  }
+  function renderNow() {
+    const token = ++renderToken,
+      result = sorted(filtered()),
+      total = data.length;
+    $('count').textContent =
+      `${result.length.toLocaleString()} visible entries of ${total.toLocaleString()} total across ${new Set(result.map((x) => x.build)).size} builds`;
+    $('page').textContent =
+      `${result.length.toLocaleString()} visible / ${total.toLocaleString()} total entries`;
+    $('prev').hidden = true;
+    $('next').hidden = true;
+    const tbody = $('rows');
+    if (liveCards) liveCards.disconnect();
+    tbody.replaceChildren();
+    if (nextBatch) {
+      nextBatch.disconnect();
+      nextBatch = null;
+    }
+    let cursor = 0,
+      previous = null;
+    function appendBatch() {
+      if (token !== renderToken) return;
+      const fragment = document.createDocumentFragment(),
+        end = Math.min(cursor + 100, result.length);
+      for (; cursor < end; cursor++) {
+        const x = result[cursor],
+          group = state.group ? String(x[state.group]) : null;
+        if (group !== null && group !== previous) {
+          const row = document.createElement('tr');
+          row.className = 'group';
+          const cell = document.createElement('td');
+          cell.colSpan = 7;
+          cell.textContent = group;
+          row.append(cell);
+          fragment.append(row);
+          previous = group;
+        }
+        const tr = document.createElement('tr');
+        if (liveCards) liveCards.observe(tr);
+        for (const value of [x.year, x.build, x.category, x.component, null, x.pages.join(', '), x.images]) {
+          const td = document.createElement('td');
+          if (value === null) {
+            const link = document.createElement('a');
+            link.href = x.html;
+            link.textContent = x.title;
+            td.append(link);
+          } else td.textContent = value;
+          tr.append(td);
+        }
+        fragment.append(tr);
+      }
+      tbody.append(fragment);
+      if (cursor < result.length) {
+        const sentinel = document.createElement('tr');
+        sentinel.className = 'load-sentinel';
+        const cell = document.createElement('td');
+        cell.colSpan = 7;
+        cell.textContent = 'Loading more entries…';
+        sentinel.append(cell);
+        tbody.append(sentinel);
+        nextBatch = new IntersectionObserver(
+          (entries) => {
+            if (token !== renderToken) return;
+            if (entries.some((e) => e.isIntersecting)) {
+              nextBatch.disconnect();
+              nextBatch = null;
+              sentinel.remove();
+              requestAnimationFrame(appendBatch);
+            }
+          },
+          { rootMargin: '450px' },
+        );
+        nextBatch.observe(sentinel);
+      }
+    }
+    appendBatch();
+  }
+  $('qTop').addEventListener('input', (event) => {
+    state.q = event.target.value;
+    sync();
+    render();
+  });
+  $('group').addEventListener('change', (event) => {
+    state.group = event.target.value;
+    sync();
+    render();
+  });
+  // Phones: the filters open as a sheet from the bottom.
+  function initializeFilterSheet() {
+    const bar = $('filterBar'),
+      sheet = $('filterSheet'),
+      toggle = $('filterToggle');
+    const open = (on) => {
+      sheet.classList.toggle('open', on);
+      bar.classList.toggle('sheet-open', on);
+      toggle.setAttribute('aria-expanded', String(on));
+      if (!on) document.querySelectorAll('details.multi[open]').forEach((d) => (d.open = false));
+    };
+    toggle.addEventListener('click', () => open(!sheet.classList.contains('open')));
+    $('filterDone').addEventListener('click', () => {
+      open(false);
+      toggle.focus();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (
+        event.key === 'Escape' &&
+        sheet.classList.contains('open') &&
+        !sheet.querySelector('details[open]')
+      ) {
+        open(false);
+        toggle.focus();
+      }
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (sheet.classList.contains('open') && !sheet.contains(event.target) && !toggle.contains(event.target))
+        open(false);
+    });
+    // Height of the sticky bar: table headings and jump targets stay below it.
+    const set = () => document.documentElement.style.setProperty('--filterbar-h', bar.offsetHeight + 'px');
+    set();
+    if ('ResizeObserver' in window) new ResizeObserver(set).observe(bar, { box: 'border-box' });
+  }
+  initializeFilterSheet();
+  // Narrow table view: copy of the table head in the sticky filter bar, with
+  // column widths and sideways scrolling taken from the real table.
+  function initializeStickyHead() {
+    const holder = $('stickyHead'),
+      wrap = document.querySelector('.results .table-wrap'),
+      table = wrap.querySelector('table'),
+      narrow = matchMedia('(max-width: 820px)');
+    const copy = document.createElement('table');
+    copy.append(table.querySelector('thead').cloneNode(true));
+    // data-copy-sort instead of data-sort: the copies get no sort handler of their own.
+    copy.querySelectorAll('[data-sort]').forEach((button) => {
+      button.dataset.copySort = button.dataset.sort;
+      button.removeAttribute('data-sort');
+    });
+    holder.append(copy);
+    // The copied sort buttons click the real ones.
+    copy.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-copy-sort]');
+      if (button) table.querySelector(`thead [data-sort="${button.dataset.copySort}"]`).click();
+    });
+    function active() {
+      return narrow.matches && document.documentElement.classList.contains('view-table');
+    }
+    function layout() {
+      const on = active();
+      holder.hidden = !on;
+      document.documentElement.classList.toggle('head-in-bar', on);
+      if (!on) return;
+      const row = [...table.querySelectorAll('tbody tr')].find(
+        (tr) => !tr.classList.contains('group') && !tr.classList.contains('load-sentinel'),
+      );
+      const source = row ? [...row.children] : [...table.querySelectorAll('thead th')];
+      const heads = copy.querySelectorAll('th');
+      copy.style.width = table.offsetWidth + 'px';
+      // Start where the real table starts (the bar and the result panel have different padding).
+      copy.style.marginLeft = wrap.getBoundingClientRect().left - holder.getBoundingClientRect().left + 'px';
+      source.forEach((cell, i) => {
+        if (heads[i]) heads[i].style.width = cell.offsetWidth + 'px';
+      });
+      copy.querySelectorAll('[data-copy-sort]').forEach((button) => {
+        button.textContent = table.querySelector(
+          `thead [data-sort="${button.dataset.copySort}"]`,
+        ).textContent;
+      });
+      holder.scrollLeft = wrap.scrollLeft;
+    }
+    wrap.addEventListener('scroll', () => (holder.scrollLeft = wrap.scrollLeft), { passive: true });
+    narrow.addEventListener('change', layout);
+    new MutationObserver(layout).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    new MutationObserver(() => requestAnimationFrame(layout)).observe($('rows'), { childList: true });
+    if ('ResizeObserver' in window) new ResizeObserver(layout).observe(table);
+    layout();
+  }
+  initializeStickyHead();
+  function setBuildDefaults() {
+    if (!fixedBuild) return;
+    const year = fixedBuild.split('.')[0];
+    if (values.year.includes(year)) state.year.add(year);
+    if (values.build.includes(fixedBuild)) state.build.add(fixedBuild);
+  }
+  $('reset').addEventListener('click', () => {
+    for (const field of ['year', 'build', 'category', 'component']) state[field].clear();
+    clearYearQuery();
+    state.q = '';
+    state.group = '';
+    state.sort = 'default';
+    state.direction = 0;
+    $('group').value = '';
+    setBuildDefaults();
+    sync();
+    render();
+  });
+  document.querySelectorAll('[data-sort]').forEach((button) =>
+    button.addEventListener('click', () => {
+      const key = button.dataset.sort;
+      if (state.sort !== key) {
+        state.sort = key;
+        state.direction = 1;
+      } else if (state.direction === 1) state.direction = -1;
+      else {
+        state.sort = 'default';
+        state.direction = 0;
+      }
+      sync();
+      render();
+    }),
+  );
+  async function initialize() {
+    $('count').textContent = 'Loading changelog index…';
+    try {
+      const response = await fetch(catalogUrl);
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const result = await response.json();
+      if (!Array.isArray(result)) throw new Error('Invalid catalog');
+      data = result;
+      initializeValues();
+      state.q = $('qTop').value || '';
+      for (const field of ['year', 'build', 'category', 'component']) multiSelect(field, field + 'Top');
+      initializePage();
+    } catch (error) {
+      $('count').textContent = 'Unable to load changelog index: ' + error.message;
+    }
+  }
+  function initializePage() {
+    if (fixedBuild) {
+      // Enrichment supplies the date through the header data attribute.
+      // Do not overwrite the header later with a bare build number.
+      const releaseDate = $('heading').dataset.releaseDate;
+      // Build and release date on separate lines, so the date never wraps on phones.
+      $('heading').textContent = 'WEBCON ' + fixedBuild;
+      if (releaseDate) {
+        const date = document.createElement('span');
+        date.className = 'release-date';
+        date.textContent = 'Release Date: ' + releaseDate;
+        $('heading').append(date);
+      }
+      $('subtitle').textContent = 'Build overview | Full-text search';
+      $('back').href = '../index.html';
+      $('back').hidden = false;
+      setBuildDefaults();
+    } else {
+      $('back').hidden = true;
+      const year = new URLSearchParams(location.search).get('year');
+      if (year && values.year.includes(year)) state.year.add(year);
+    }
+    sync();
+    render();
+  }
+  function initializeViewToggle() {
+    const root = document.documentElement,
+      buttons = document.querySelectorAll('.view-toggle button');
+    function show(view) {
+      root.classList.toggle('view-cards', view === 'cards');
+      root.classList.toggle('view-table', view === 'table');
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
+    }
+    show(root.classList.contains('view-cards') ? 'cards' : 'table');
+    for (const button of buttons)
+      button.addEventListener('click', () => {
+        show(button.dataset.view);
+        try {
+          localStorage.setItem('webconChangelogView', button.dataset.view);
+        } catch (e) {}
+      });
+  }
+  initializeViewToggle();
+  initialize();
+})();
