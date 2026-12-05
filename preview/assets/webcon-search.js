@@ -476,7 +476,8 @@
           const td = document.createElement('td');
           if (value === null) {
             const link = document.createElement('a');
-            link.href = x.html;
+            // A range goes along to the entry page: its navigation stays inside it.
+            link.href = x.html + (rangeActive() ? location.search : '');
             link.textContent = x.title;
             td.append(link);
           } else td.textContent = value;
