@@ -399,9 +399,22 @@
       stop();
       const start = window.scrollY;
       if (still.matches || !start) return window.scrollTo(0, 0);
-      const duration = Math.min(900, 350 + start * 0.15);
+      const duration = Math.min(1500, 700 + start * 0.12);
       const t0 = performance.now();
-      const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+      // cubic-bezier(0.5, 0, 0.1, 1): picks up speed, then a long, strong
+      // braking phase before the top.
+      const bezier = (a, b, u) => 3 * a * u * (1 - u) * (1 - u) + 3 * b * u * u * (1 - u) + u * u * u;
+      const ease = (x) => {
+        let lo = 0,
+          hi = 1,
+          u = x;
+        for (let i = 0; i < 20; i++) {
+          u = (lo + hi) / 2;
+          if (bezier(0.5, 0.1, u) < x) lo = u;
+          else hi = u;
+        }
+        return bezier(0, 1, u);
+      };
       const step = (now) => {
         const x = Math.min(1, (now - t0) / duration);
         window.scrollTo({ top: Math.round(start * (1 - ease(x))), behavior: 'instant' });
