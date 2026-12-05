@@ -270,10 +270,13 @@ main {
     margin-top: 4px;
     box-shadow: none;
   }
-  /* A blurred bar would become the containing block of the fixed sheet. */
+  /* A blurred bar would become the containing block of the fixed sheet. The
+     bar is the sheet's stacking context: above the sticky header (30) while
+     the sheet is open, so the sheet and its shade cover the header too. */
   .filter-bar.sheet-open {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
+    z-index: 70;
   }
 }
 label {
