@@ -224,17 +224,21 @@ if(!bar){bar=document.createElement('div');bar.className='nav-range';nav.prepend
 const n=builds?builds.filter(b=>inRange(b.b)).length:null;
 bar.title='Build range: '+rangeText();
 bar.innerHTML='<span>'+esc((range.from||'oldest')+' → '+(range.to||'newest'))+(n!==null?' <span class="muted">('+n+(n===1?' build':' builds')+')</span>':'')+'</span>'
-+'<a href="'+root+'index.html'+qs()+'">Results</a><button type="button" aria-label="End range" title="End range">×</button>';
-bar.querySelector('button').addEventListener('click',()=>{range.from=range.to='';range.inc=false;apply()})}
++'<a href="'+root+'index.html'+qs()+'">Overview</a><button type="button" aria-label="End range" title="End range">×</button>';
+bar.querySelector('button').addEventListener('click',()=>{range.from=range.to='';range.inc=false;apply()});
+// The range text opens the build menu at its From field.
+const label=bar.querySelector('span');label.setAttribute('role','button');label.tabIndex=0;label.style.cursor='pointer';
+const edit=()=>{const t=triggers.find(x=>x.dataset.menu==='build');if(!t)return;if(m.hidden||openBy!==t)open(t);load().then(()=>setTimeout(()=>{const f=m.querySelector('select[data-r=from]');if(f)f.focus()},0))};
+label.addEventListener('click',edit);label.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();edit()}})}
 function apply(){history.replaceState(history.state,'',location.pathname+qs()+location.hash);decorate(nav);
 if(active())load().then(b=>{rangeBar(b);releaseButtons(b)}).catch(()=>rangeBar(null));else{rangeBar(null);location.reload()}}
 function rangeControls(builds){const opts=(empty,v)=>'<option value="">'+empty+'</option>'+builds.map(b=>'<option'+(b.b===v?' selected':'')+'>'+esc(b.b)+'</option>').join('');
 return '<div class="menu-range"><label>From<select data-r="from">'+opts('Oldest',range.from)+'</select></label><label>To<select data-r="to">'+opts('Newest',range.to)+'</select></label>'
 +'<label class="inc"><input type="checkbox" data-r="inc"'+(range.inc?' checked':'')+(range.from?'':' disabled')+'> Include start build</label></div>'}
 function render(kind,builds){const rows=[];let head,tools='';
-if(kind==='year'){head='Year';const years=[...new Set(builds.map(b=>b.y))];
-rows.push('<a class="menu-all" href="'+root+'index.html?year='+year+'">All builds of '+esc(year)+'</a>');
-for(const y of years){const n=builds.filter(b=>b.y===y),first=n[0];rows.push('<a href="'+root+esc(first.f)+'"'+(y===year?' aria-current="true"':'')+'><b>'+esc(y)+'</b><span>'+n.length+(n.length===1?' build':' builds')+'</span></a>')}}
+if(kind==='year'){head=active()?'Years in range':'Year';const pool=builds.filter(b=>!active()||inRange(b.b)),years=[...new Set(pool.map(b=>b.y))];
+rows.push(active()?'<a class="menu-all" href="'+root+'index.html'+qs()+'">Overview of the range</a>':'<a class="menu-all" href="'+root+'index.html?year='+year+'">All builds of '+esc(year)+'</a>');
+for(const y of years){const n=pool.filter(b=>b.y===y),first=n[0];rows.push('<a href="'+root+esc(first.f)+'"'+(y===year?' aria-current="true"':'')+'><b>'+esc(y)+'</b><span>'+n.length+(n.length===1?' build':' builds')+'</span></a>')}}
 else{head=active()?'Builds in range':'Build';const pool=builds.filter(b=>!active()||inRange(b.b)),years=[...new Set(pool.map(b=>b.y))];
 if(menuYear===null)menuYear=active()?'':year;if(menuYear&&!years.includes(menuYear))menuYear='';
 tools=rangeControls(builds)+('<div class="menu-years"><button type="button" data-y=""'+(menuYear?'':' aria-pressed="true"')+'>All years</button>'+years.map(y=>'<button type="button" data-y="'+esc(y)+'"'+(y===menuYear?' aria-pressed="true"':'')+'>'+esc(y)+'</button>').join('')+'</div>');
