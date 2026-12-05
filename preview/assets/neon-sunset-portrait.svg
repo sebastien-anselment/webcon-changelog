@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMax slice">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1622.4" gradientUnits="userSpaceOnUse"><stop offset="0.0" stop-color="#465f86"/><stop offset="0.22" stop-color="#5a5f9f"/><stop offset="0.42" stop-color="#7d67b0"/><stop offset="0.58" stop-color="#a877a8"/><stop offset="0.7" stop-color="#d98aa3"/><stop offset="0.8" stop-color="#f5a28f"/><stop offset="0.9" stop-color="#fdb276"/><stop offset="1.0" stop-color="#ffc15c"/></linearGradient>
+<radialGradient id="glow" cx="712.8" cy="1622.4" r="486" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#ffe08a" stop-opacity=".95"/><stop offset=".25" stop-color="#ffc56a" stop-opacity=".5"/><stop offset="1" stop-color="#ffb36b" stop-opacity="0"/></radialGradient>
+<linearGradient id="sea" x1="0" y1="1622.4" x2="0" y2="1776" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#c68a99"/><stop offset=".4" stop-color="#9b6c8e"/><stop offset="1" stop-color="#7d6390"/></linearGradient>
+<linearGradient id="sand" x1="0" y1="1776" x2="0" y2="1920" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#c9867a"/><stop offset=".5" stop-color="#b9746a"/><stop offset="1" stop-color="#a8695f"/></linearGradient>
+</defs>
+<rect width="1080" height="1623.4" fill="url(#sky)"/>
+<path d="M118.8 1209.6q216 -13 453.6 0q162 10.8 324 0" fill="none" stroke="#ffd0c0" stroke-opacity=".28" stroke-width="7.6" stroke-linecap="round"/>
+<path d="M496.8 1525.2q129.6 -6.5 324 0" fill="none" stroke="#fff1c9" stroke-opacity=".55" stroke-width="5.4" stroke-linecap="round"/>
+<rect y="1622.4" width="1080" height="154.6" fill="url(#sea)"/>
+<path d="M0 1776Q324 1764.5 594 1779.8T1080 1768.3V1920H0z" fill="url(#sand)"/>
+<g fill="#7e3a6c" fill-opacity=".92"></g>
+</svg>
