@@ -242,7 +242,7 @@ if(kind==='year'){head=active()?'Years in range':'Year';const pool=builds.filter
 rows.push(active()?'<a class="menu-all" href="'+root+'index.html'+qs()+'">Overview of the range</a>':'<a class="menu-all" href="'+root+'index.html?year='+year+'">All builds of '+esc(year)+'</a>');
 for(const y of years){const n=pool.filter(b=>b.y===y),first=n[0];rows.push('<a href="'+root+esc(first.f)+'"'+(y===year?' aria-current="true"':'')+'><b>'+esc(y)+'</b><span>'+n.length+(n.length===1?' build':' builds')+'</span></a>')}}
 else{head=active()?'Builds in range':'Build';const pool=builds.filter(b=>!active()||inRange(b.b)),years=[...new Set(pool.map(b=>b.y))];
-if(menuYear===null)menuYear=active()?'':year;if(menuYear&&!years.includes(menuYear))menuYear='';
+if(menuYear===null)menuYear='';if(menuYear&&!years.includes(menuYear))menuYear='';
 tools=rangeControls(builds)+(active()?'':'<div class="menu-years"><button type="button" data-y=""'+(menuYear?'':' aria-pressed="true"')+'>All years</button>'+years.map(y=>'<button type="button" data-y="'+esc(y)+'"'+(y===menuYear?' aria-pressed="true"':'')+'>'+esc(y)+'</button>').join('')+'</div>');if(active())menuYear='';
 let last='';for(const b of pool.filter(b=>!menuYear||b.y===menuYear)){if(!menuYear&&b.y!==last){rows.push('<div class="menu-group">'+esc(b.y)+'</div>');last=b.y}
 rows.push('<a href="'+root+esc(b.f)+'"'+(b.b===build?' aria-current="true"':'')+'><b>'+esc(b.b)+'</b><span>'+(b.d?esc(b.d)+' · ':'')+b.n+(b.n===1?' entry':' entries')+'</span></a>')}
