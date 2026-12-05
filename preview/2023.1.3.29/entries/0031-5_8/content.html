@@ -249,6 +249,10 @@ m.querySelectorAll('.menu-years button').forEach(x=>x.addEventListener('click',(
 m.querySelectorAll('[data-r]').forEach(x=>x.addEventListener('change',()=>{const k=x.dataset.r;if(k==='inc')range.inc=x.checked;else range[k]=x.value;
 if(range.from&&range.to&&ver(range.from,range.to)>0)[range.from,range.to]=[range.to,range.from];if(!range.from)range.inc=false;
 if(!active()){history.replaceState(history.state,'',location.pathname+location.hash);location.reload();return}
+// A new start opens the first entry of the range; otherwise the page stays
+// while its build is still inside the range.
+const first=builds.filter(b=>inRange(b.b)).sort((a,b)=>ver(a.b,b.b))[0];
+if(first&&(k==='from'||!inRange(build))&&first.b!==build){location.href=withRange(root+first.f);return}
 menuYear='';apply();render(kind,builds)}));
 const c=m.querySelector('.menu-list a[aria-current]');if(c)c.scrollIntoView({block:'center'})}
 function open(t){const kind=t.dataset.menu;openBy=t;triggers.forEach(x=>x.setAttribute('aria-expanded',String(x===t)));m.hidden=false;
