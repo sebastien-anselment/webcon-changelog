@@ -326,7 +326,8 @@
       const x = document.createElement('button');
       x.type = 'button';
       x.className = 'chip-x';
-      x.textContent = '×';
+      x.innerHTML =
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
       x.setAttribute('aria-label', 'Remove ' + label + ' filter ' + text);
       x.addEventListener('click', () => {
         remove();
