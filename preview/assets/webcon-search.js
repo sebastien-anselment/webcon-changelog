@@ -17,6 +17,9 @@
     sort: 'default',
     direction: 0,
     group: '',
+    // Build range (overview only): builds after `from` (or from it on, with
+    // includeFrom) up to and including `to`, in build-number order.
+    range: { from: '', to: '', includeFrom: false },
   };
   let renderToken = 0,
     nextBatch = null,
@@ -58,6 +61,71 @@
     );
     values.component = [...new Set(data.map((x) => x.component))].sort(cmp);
   }
+  const rangeActive = () => Boolean(state.range.from || state.range.to);
+  function inRange(build) {
+    const { from, to, includeFrom } = state.range;
+    if (from && (includeFrom ? version(build, from) < 0 : version(build, from) <= 0)) return false;
+    return !to || version(build, to) <= 0;
+  }
+  function rangeText() {
+    const { from, to, includeFrom } = state.range;
+    const start = from ? (includeFrom ? from : 'after ' + from) : 'oldest';
+    return start + ' → ' + (to || 'newest');
+  }
+  // The range is part of the URL (?from=&to=&include=1): a link can be shared.
+  function writeRangeQuery() {
+    const url = new URL(window.location.href);
+    for (const key of ['from', 'to', 'include']) url.searchParams.delete(key);
+    if (state.range.from) url.searchParams.set('from', state.range.from);
+    if (state.range.to) url.searchParams.set('to', state.range.to);
+    if (state.range.from && state.range.includeFrom) url.searchParams.set('include', '1');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  }
+  function setRange(range) {
+    Object.assign(state.range, range);
+    const { from, to } = state.range;
+    if (from && to && version(from, to) > 0) Object.assign(state.range, { from: to, to: from });
+    // A range spans years: a year filter at the same time would cut it.
+    if (rangeActive() && state.year.size) {
+      state.year.clear();
+      clearYearQuery();
+    }
+    writeRangeQuery();
+  }
+  function rangeBox() {
+    const box = document.createElement('div');
+    box.className = 'range';
+    const title = document.createElement('div');
+    title.className = 'range-title';
+    title.textContent = 'Range (all years)';
+    const select = (key, empty) => {
+      const field = document.createElement('select');
+      field.dataset.range = key;
+      field.setAttribute('aria-label', key === 'from' ? 'Range start build' : 'Range end build');
+      field.append(new Option(empty, ''), ...values.build.map((build) => new Option(build, build)));
+      field.addEventListener('change', () => {
+        setRange({ [key]: field.value });
+        sync();
+        render();
+      });
+      const label = document.createElement('label');
+      label.append(key === 'from' ? 'From' : 'To', field);
+      return label;
+    };
+    const include = document.createElement('label');
+    include.className = 'range-include';
+    const box2 = document.createElement('input');
+    box2.type = 'checkbox';
+    box2.dataset.range = 'includeFrom';
+    box2.addEventListener('change', () => {
+      setRange({ includeFrom: box2.checked });
+      sync();
+      render();
+    });
+    include.append(box2, 'Include start build');
+    box.append(title, select('from', 'Oldest'), select('to', 'Newest'), include);
+    return box;
+  }
   function clearYearQuery() {
     const url = new URL(window.location.href);
     if (url.searchParams.has('year')) {
@@ -79,6 +147,7 @@
     clear.addEventListener('click', () => {
       state[field].clear();
       if (field === 'year') clearYearQuery();
+      if (field === 'build') setRange({ from: '', to: '', includeFrom: false });
       sync();
       render();
     });
@@ -99,6 +168,7 @@
         }
       });
       choices.append(search);
+      if (!fixedBuild) choices.append(rangeBox());
     }
     const list = document.createElement('div');
     list.className = 'choice-list';
@@ -167,13 +237,21 @@
     const allowed = new Set(
       values.build.filter((build) => !state.year.size || state.year.has(build.split('.')[0])),
     );
-    for (const build of [...state.build]) if (!allowed.has(build)) state.build.delete(build);
+    for (const build of [...state.build]) if (!allowed.has(build) || !inRange(build)) state.build.delete(build);
     for (const details of widgets.build) {
       const search = details.querySelector('.choice-search');
       const query = search ? search.value.trim().toLowerCase() : '';
       details.querySelectorAll('.choice-list label').forEach((label) => {
         label.hidden =
-          !allowed.has(label.dataset.value) || !label.dataset.value.toLowerCase().includes(query);
+          !allowed.has(label.dataset.value) ||
+          !inRange(label.dataset.value) ||
+          !label.dataset.value.toLowerCase().includes(query);
+      });
+      details.querySelectorAll('[data-range]').forEach((field) => {
+        if (field.type === 'checkbox') {
+          field.checked = state.range.includeFrom;
+          field.disabled = !state.range.from;
+        } else field.value = state.range[field.dataset.range];
       });
     }
   }
@@ -188,10 +266,12 @@
           ': ' +
           (selected.size
             ? [...selected].sort(field === 'build' ? (a, b) => version(b, a) : cmp).join(', ')
-            : 'All');
+            : field === 'build' && rangeActive()
+              ? rangeText()
+              : 'All');
         summary.title = summary.textContent;
         details
-          .querySelectorAll('input[type=checkbox]')
+          .querySelectorAll('.choice-list input[type=checkbox]')
           .forEach((box) => (box.checked = selected.has(box.value)));
       }
     if ($('qTop').value !== state.q) $('qTop').value = state.q;
@@ -231,6 +311,15 @@
       groups.push(box);
     };
     if (state.q.trim()) group('Search', [chip('“' + state.q.trim() + '”', 'search', () => (state.q = ''))]);
+    if (rangeActive()) {
+      count++;
+      const builds = values.build.filter(inRange).length;
+      group('Range', [
+        chip(rangeText() + ' (' + builds + (builds === 1 ? ' build)' : ' builds)'), 'range', () =>
+          setRange({ from: '', to: '', includeFrom: false }),
+        ),
+      ]);
+    }
     for (const field of ['year', 'build', 'category', 'component']) {
       const selected = [...state[field]].sort(field === 'build' ? (a, b) => version(b, a) : cmp);
       if (!selected.length) continue;
@@ -277,7 +366,9 @@
       (x) =>
         ['year', 'build', 'category', 'component'].every(
           (f) => !state[f].size || state[f].has(String(x[f])),
-        ) && wildcard(state.q, [x.title, x.text, x.category, x.component, x.build].join(' ')),
+        ) &&
+        inRange(x.build) &&
+        wildcard(state.q, [x.title, x.text, x.category, x.component, x.build].join(' ')),
     );
   }
   function sorted(rows) {
@@ -529,6 +620,7 @@
   $('reset').addEventListener('click', () => {
     for (const field of ['year', 'build', 'category', 'component']) state[field].clear();
     clearYearQuery();
+    if (!fixedBuild) setRange({ from: '', to: '', includeFrom: false });
     state.q = '';
     state.group = '';
     state.sort = 'default';
@@ -588,8 +680,13 @@
       setBuildDefaults();
     } else {
       $('back').hidden = true;
-      const year = new URLSearchParams(location.search).get('year');
-      if (year && values.year.includes(year)) state.year.add(year);
+      const query = new URLSearchParams(location.search);
+      const year = query.get('year');
+      const known = (build) => (values.build.includes(build) ? build : '');
+      const from = known(query.get('from') || ''),
+        to = known(query.get('to') || '');
+      if (from || to) setRange({ from, to, includeFrom: query.get('include') === '1' });
+      else if (year && values.year.includes(year)) state.year.add(year);
     }
     sync();
     render();
