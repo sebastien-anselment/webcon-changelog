@@ -208,11 +208,30 @@
     document.body.prepend(fx);
   }
 
+  // Phones: while a panel covers the page (filter sheet, entry outline, year
+  // or build menu), the page behind it does not scroll.
+  function lockScrollUnderPanels() {
+    const panels = ['filterSheet', 'nav-outline', 'nav-menu']
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+    if (!panels.length) return;
+    // The entry outline and menus are bottom sheets up to 640px; the filter
+    // sheet only opens on narrow screens anyway.
+    const phone = matchMedia('(max-width: 640px)');
+    const covers = (panel) =>
+      panel.id === 'filterSheet' ? panel.classList.contains('open') : phone.matches && !panel.hidden;
+    const update = () => document.documentElement.classList.toggle('panel-open', panels.some(covers));
+    const watch = new MutationObserver(update);
+    for (const panel of panels) watch.observe(panel, { attributes: true, attributeFilter: ['class', 'hidden'] });
+    phone.addEventListener('change', update);
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-theme-slot]').forEach(build);
     trackFooter();
     trackHeader();
     addSceneEffects();
+    lockScrollUnderPanels();
   });
 
   // Exposed for tests.
