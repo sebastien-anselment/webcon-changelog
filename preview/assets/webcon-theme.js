@@ -186,12 +186,48 @@
         }
       });
     };
+    // The shrinking header makes the page shorter. On a page just a little
+    // taller than the window that pulled the scroll position back below the
+    // threshold, the header grew again, and so on. A spacer at the end takes
+    // over the height the header gives up, so the page keeps its length.
+    const spacer = document.createElement('div');
+    spacer.className = 'header-spacer';
+    spacer.setAttribute('aria-hidden', 'true');
+    document.body.append(spacer);
+    const compactHeight = () => {
+      // Without transitions both ways: back to full size before they return,
+      // otherwise the header would animate from the measured compact size.
+      // The spacer holds the page length meanwhile, or the browser would clamp
+      // the scroll position to the briefly shorter page.
+      const full = header.offsetHeight;
+      spacer.style.transition = 'none';
+      spacer.style.height = full + 'px';
+      root.classList.add('measure-header', 'scrolled');
+      const height = header.offsetHeight;
+      root.classList.remove('scrolled');
+      void header.offsetHeight;
+      root.classList.remove('measure-header');
+      spacer.style.height = '0px';
+      void header.offsetHeight;
+      spacer.style.transition = '';
+      return height;
+    };
     let scrolled = false;
     const update = () => {
       const y = window.scrollY;
       if (!scrolled && y > 60) scrolled = true;
       else if (scrolled && y < 8) scrolled = false;
       else return;
+      // Shrinking: the spacer takes the full difference at once (the page is
+      // never shorter, not even mid-animation); growing back: it shrinks along.
+      if (scrolled) {
+        const delta = Math.max(0, header.offsetHeight - compactHeight());
+        spacer.style.transition = 'none';
+        spacer.style.height = delta + 'px';
+      } else {
+        spacer.style.transition = '';
+        spacer.style.height = '0px';
+      }
       toggle(scrolled);
     };
     update();
@@ -314,7 +350,41 @@
     }
   }
 
+  // Back-to-top button: shown once the page is scrolled, scrolls up with an
+  // ease-in-out curve (speeds up, slows down before the top).
+  function backToTop() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'to-top';
+    button.setAttribute('aria-label', 'Back to top');
+    button.title = 'Back to top';
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>';
+    document.body.append(button);
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    const stop = () => cancelAnimationFrame(frame);
+    const show = () => button.classList.toggle('visible', window.scrollY > 300);
+    show();
+    addEventListener('scroll', show, { passive: true });
+    for (const type of ['wheel', 'touchstart', 'keydown']) addEventListener(type, stop, { passive: true });
+    button.addEventListener('click', () => {
+      stop();
+      const start = window.scrollY;
+      if (still.matches || !start) return window.scrollTo(0, 0);
+      const duration = Math.min(900, 350 + start * 0.15);
+      const t0 = performance.now();
+      const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+      const step = (now) => {
+        const x = Math.min(1, (now - t0) / duration);
+        window.scrollTo({ top: Math.round(start * (1 - ease(x))), behavior: 'instant' });
+        if (x < 1) frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    backToTop();
     swipeToClose();
     document.querySelectorAll('[data-theme-slot]').forEach(build);
     trackFooter();
