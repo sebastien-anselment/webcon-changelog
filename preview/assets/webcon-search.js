@@ -68,9 +68,8 @@
     return !to || version(build, to) <= 0;
   }
   function rangeText() {
-    const { from, to, includeFrom } = state.range;
-    const start = from ? (includeFrom ? from : 'after ' + from) : 'oldest';
-    return start + ' → ' + (to || 'newest');
+    const { from, to } = state.range;
+    return (from || 'oldest') + ' → ' + (to || 'newest');
   }
   // The range is part of the URL (?from=&to=&include=1): a link can be shared.
   function writeRangeQuery() {
