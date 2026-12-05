@@ -226,7 +226,87 @@
     phone.addEventListener('change', update);
   }
 
+  // Phones: the bottom sheets (filters, entry outline, year/build menu) close
+  // when pulled down by their top area (grip and heading). A drag that starts
+  // in a list, in a form field or while the sheet is scrolled is left alone.
+  function swipeToClose() {
+    const sheets = [
+      ['filterSheet', (el) => el.classList.contains('open'), () => document.getElementById('filterDone')],
+      ['nav-outline', (el) => !el.hidden, () => document.getElementById('nav-outline-close')],
+      ['nav-menu', (el) => !el.hidden, (el) => el.querySelector('.menu-head button')],
+    ];
+    // The filter sheet opens only on narrow screens; the entry panels are
+    // sheets up to 640px (popups above that).
+    const filterWidth = matchMedia('(max-width: 820px)');
+    const navWidth = matchMedia('(max-width: 640px)');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    for (const [id, isOpen, closer] of sheets) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      let start = null;
+      let dy = 0;
+      const reset = () => {
+        el.style.transition = '';
+        el.style.transform = '';
+      };
+      el.addEventListener(
+        'touchstart',
+        (e) => {
+          start = null;
+          const narrow = id === 'filterSheet' ? filterWidth : navWidth;
+          if (!narrow.matches || !isOpen(el) || e.touches.length !== 1 || el.scrollTop > 0) return;
+          const touch = e.touches[0];
+          const top = el.getBoundingClientRect().top;
+          const inList = e.target.closest('.menu-list, .outline-list, .choices');
+          const control = e.target.closest('input, select, textarea, button, a, summary');
+          if (touch.clientY - top > 64 || inList || control) return;
+          start = { y: touch.clientY, t: e.timeStamp };
+          dy = 0;
+        },
+        { passive: true },
+      );
+      el.addEventListener(
+        'touchmove',
+        (e) => {
+          if (!start) return;
+          dy = Math.max(0, e.touches[0].clientY - start.y);
+          if (dy < 4) return;
+          e.preventDefault();
+          el.style.transition = 'none';
+          el.style.transform = `translateY(${dy}px)`;
+        },
+        { passive: false },
+      );
+      const end = (e) => {
+        if (!start) return;
+        const fast = dy > 30 && dy / Math.max(1, e.timeStamp - start.t) > 0.5;
+        start = null;
+        if (dy > 90 || fast) {
+          const button = closer(el);
+          if (still.matches || !button) {
+            reset();
+            if (button) button.click();
+            return;
+          }
+          el.style.transition = 'transform 0.18s ease-in';
+          el.style.transform = 'translateY(100%)';
+          setTimeout(() => {
+            button.click();
+            reset();
+          }, 180);
+        } else if (dy) {
+          el.style.transition = 'transform 0.2s ease-out';
+          el.style.transform = '';
+          setTimeout(reset, 220);
+        }
+      };
+      el.addEventListener('touchend', end);
+      el.addEventListener('touchcancel', end);
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    swipeToClose();
     document.querySelectorAll('[data-theme-slot]').forEach(build);
     trackFooter();
     trackHeader();
