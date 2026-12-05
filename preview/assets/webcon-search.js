@@ -208,7 +208,8 @@
       if (search) {
         search.value = '';
         updateBuildChoices();
-        search.focus();
+        // Touch screens: no focus, it would pop up the keyboard over the list.
+        if (!matchMedia('(pointer: coarse)').matches) search.focus();
       }
       requestAnimationFrame(() => {
         const selected = [...list.querySelectorAll('input:checked')].find(
