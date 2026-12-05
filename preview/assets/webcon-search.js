@@ -374,9 +374,10 @@
   }
   function sorted(rows) {
     return rows.sort((a, b) => {
+      // A range reads like an upgrade path: oldest release first.
       if (state.sort === 'default' || state.direction === 0)
         return (
-          version(b.build, a.build) ||
+          (rangeActive() ? version(a.build, b.build) : version(b.build, a.build)) ||
           Number(a.categoryOrder ?? 999) - Number(b.categoryOrder ?? 999) ||
           Number(a.ordinal ?? 0) - Number(b.ordinal ?? 0)
         );
