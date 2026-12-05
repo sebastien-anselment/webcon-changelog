@@ -212,26 +212,54 @@
       spacer.style.transition = '';
       return height;
     };
+    // The compact height is measured while the header is at rest (start,
+    // resize), never during an animation: measuring switches transitions off
+    // and would make a running animation jump to its end.
     let scrolled = false;
+    let compact = 0;
+    let busyUntil = 0;
+    const remeasure = () => {
+      if (!scrolled && performance.now() > busyUntil) compact = compactHeight();
+    };
+    // After the header has settled, the spacer keeps only the part that is
+    // on screen: below the window it is not needed, and it would leave room to
+    // scroll into after the page got shorter (e.g. the disclaimer closed).
+    const trim = () => {
+      if (!scrolled || performance.now() < busyUntil) return;
+      const content = document.documentElement.scrollHeight - spacer.offsetHeight;
+      const visible = Math.max(0, Math.ceil(window.scrollY + window.innerHeight - content));
+      if (visible < spacer.offsetHeight) {
+        spacer.style.transition = 'none';
+        spacer.style.height = visible + 'px';
+      }
+    };
     const update = () => {
       const y = window.scrollY;
       if (!scrolled && y > 60) scrolled = true;
       else if (scrolled && y < 8) scrolled = false;
-      else return;
+      else return trim();
       // Shrinking: the spacer takes the full difference at once (the page is
       // never shorter, not even mid-animation); growing back: it shrinks along.
       if (scrolled) {
-        const delta = Math.max(0, header.offsetHeight - compactHeight());
+        if (!compact) compact = compactHeight();
         spacer.style.transition = 'none';
-        spacer.style.height = delta + 'px';
+        spacer.style.height = Math.max(0, header.offsetHeight - compact) + 'px';
       } else {
         spacer.style.transition = '';
         spacer.style.height = '0px';
       }
+      busyUntil = performance.now() + 320;
       toggle(scrolled);
     };
+    remeasure();
     update();
     addEventListener('scroll', update, { passive: true });
+    let resizing = 0;
+    addEventListener('resize', () => {
+      clearTimeout(resizing);
+      resizing = setTimeout(() => (scrolled ? (compact = 0) : remeasure()), 150);
+    });
+    if (document.fonts) document.fonts.ready.then(remeasure);
   }
 
   // Container for the animated parts of the Neon sunset scene (shown by CSS

@@ -646,9 +646,21 @@
           `thead [data-sort="${button.dataset.copySort}"]`,
         ).textContent;
       });
-      holder.scrollLeft = wrap.scrollLeft;
+      // How far the table can scroll sideways: the head copy moves by as much.
+      document.documentElement.style.setProperty(
+        '--table-scroll',
+        Math.max(0, wrap.scrollWidth - wrap.clientWidth) + 'px',
+      );
+      follow();
     }
-    wrap.addEventListener('scroll', () => (holder.scrollLeft = wrap.scrollLeft), { passive: true });
+    // The head copy follows the table sideways. Where the browser has scroll-
+    // driven animations, CSS ties it to the table's scroll position (moves in
+    // the same frame, no lag); elsewhere the scroll event moves it.
+    const driven = window.CSS && CSS.supports('animation-timeline: scroll()');
+    const follow = () => {
+      if (!driven) copy.style.transform = `translateX(${-wrap.scrollLeft}px)`;
+    };
+    wrap.addEventListener('scroll', follow, { passive: true });
     narrow.addEventListener('change', layout);
     new MutationObserver(layout).observe(document.documentElement, {
       attributes: true,
