@@ -21,7 +21,7 @@
       "json": "entries/0001-1_1/entry.json",
       "releaseDate": "2026-07-29",
       "downloadPageUrl": "https://community.webcon.com/webcon-bps-2026-downloads",
-      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=997d95b",
+      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=30ad8d5",
       "changelogUrlType": "original"
     },
     {
@@ -41,7 +41,7 @@
       "json": "entries/0002-1_1/entry.json",
       "releaseDate": "2026-07-29",
       "downloadPageUrl": "https://community.webcon.com/webcon-bps-2026-downloads",
-      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=997d95b",
+      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=30ad8d5",
       "changelogUrlType": "original"
     },
     {
@@ -61,7 +61,7 @@
       "json": "entries/0003-2_1/entry.json",
       "releaseDate": "2026-07-29",
       "downloadPageUrl": "https://community.webcon.com/webcon-bps-2026-downloads",
-      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=997d95b",
+      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=30ad8d5",
       "changelogUrlType": "original"
     },
     {
@@ -81,7 +81,7 @@
       "json": "entries/0004-2_1/entry.json",
       "releaseDate": "2026-07-29",
       "downloadPageUrl": "https://community.webcon.com/webcon-bps-2026-downloads",
-      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=997d95b",
+      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=30ad8d5",
       "changelogUrlType": "original"
     },
     {
@@ -101,13 +101,13 @@
       "json": "entries/0005-2_1/entry.json",
       "releaseDate": "2026-07-29",
       "downloadPageUrl": "https://community.webcon.com/webcon-bps-2026-downloads",
-      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=997d95b",
+      "changelogUrl": "https://community.webcon.com/download/changelog/451?q=30ad8d5",
       "changelogUrlType": "original"
     }
   ],
   "warnings": [],
   "releaseDate": "2026-07-29",
   "downloadPageUrl": "https://community.webcon.com/webcon-bps-2026-downloads",
-  "changelogUrl": "https://community.webcon.com/download/changelog/451?q=997d95b",
+  "changelogUrl": "https://community.webcon.com/download/changelog/451?q=30ad8d5",
   "changelogUrlType": "original"
 }
