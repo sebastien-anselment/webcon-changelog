@@ -391,7 +391,8 @@
     const still = matchMedia('(prefers-reduced-motion: reduce)');
     let frame = 0;
     const stop = () => cancelAnimationFrame(frame);
-    const show = () => button.classList.toggle('visible', window.scrollY > 300);
+    // Only worth it on long pages: shown after half a screen of scrolling.
+    const show = () => button.classList.toggle('visible', window.scrollY > Math.max(300, window.innerHeight * 0.5));
     show();
     addEventListener('scroll', show, { passive: true });
     for (const type of ['wheel', 'touchstart', 'keydown']) addEventListener(type, stop, { passive: true });
@@ -399,7 +400,7 @@
       stop();
       const start = window.scrollY;
       if (still.matches || !start) return window.scrollTo(0, 0);
-      const duration = Math.min(1500, 700 + start * 0.12);
+      const duration = Math.min(1500, 700 + Math.min(start, 2600) * 0.3);
       const t0 = performance.now();
       // cubic-bezier(0.5, 0, 0.1, 1): picks up speed, then a long, strong
       // braking phase before the top.
@@ -415,9 +416,15 @@
         }
         return bezier(0, 1, u);
       };
+      // Far down in a long list the browser cannot paint thousands of pixels
+      // per frame and shows empty areas. The animation therefore covers at
+      // most 2600px: the first 500 from where it starts, the last 2100 to the
+      // top; the stretch in between is skipped at full speed.
+      const span = Math.min(start, 2600);
+      const position = (left) => (left > 2100 ? start - (span - left) : left);
       const step = (now) => {
         const x = Math.min(1, (now - t0) / duration);
-        window.scrollTo({ top: Math.round(start * (1 - ease(x))), behavior: 'instant' });
+        window.scrollTo({ top: Math.round(position(span * (1 - ease(x)))), behavior: 'instant' });
         if (x < 1) frame = requestAnimationFrame(step);
       };
       frame = requestAnimationFrame(step);
