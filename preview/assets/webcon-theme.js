@@ -38,7 +38,16 @@
     return THEMES.filter((t) => !t.seasonal || season.includes(t.id));
   }
 
+  // ?theme=<id> in the URL chooses the theme (and keeps it, like a choice in
+  // the theme menu). Seasonal themes work this way all year.
   function stored() {
+    const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('theme');
+    if (THEMES.some((t) => t.id === asked)) {
+      try {
+        if (available().some((t) => t.id === asked)) localStorage.setItem(KEY, asked);
+      } catch (e) {}
+      return asked;
+    }
     let value = null;
     try {
       value = localStorage.getItem(KEY);

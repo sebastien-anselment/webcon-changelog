@@ -21,7 +21,7 @@
       "json": "entries/0001-1_1/entry.json",
       "releaseDate": "2026-09-22",
       "downloadPageUrl": "https://community.webcon.com/webcon-bps-2025-downloads",
-      "changelogUrl": "https://community.webcon.com/download/changelog/466?q=752b56c",
+      "changelogUrl": "https://community.webcon.com/download/changelog/466?q=a8d6b3c",
       "changelogUrlType": "original"
     },
     {
@@ -41,7 +41,7 @@
       "json": "entries/0002-1_1/entry.json",
       "releaseDate": "2026-09-22",
       "downloadPageUrl": "https://community.webcon.com/webcon-bps-2025-downloads",
-      "changelogUrl": "https://community.webcon.com/download/changelog/466?q=752b56c",
+      "changelogUrl": "https://community.webcon.com/download/changelog/466?q=a8d6b3c",
       "changelogUrlType": "original"
     },
     {
@@ -61,13 +61,13 @@
       "json": "entries/0003-2_1/entry.json",
       "releaseDate": "2026-09-22",
       "downloadPageUrl": "https://community.webcon.com/webcon-bps-2025-downloads",
-      "changelogUrl": "https://community.webcon.com/download/changelog/466?q=752b56c",
+      "changelogUrl": "https://community.webcon.com/download/changelog/466?q=a8d6b3c",
       "changelogUrlType": "original"
     }
   ],
   "warnings": [],
   "releaseDate": "2026-09-22",
   "downloadPageUrl": "https://community.webcon.com/webcon-bps-2025-downloads",
-  "changelogUrl": "https://community.webcon.com/download/changelog/466?q=752b56c",
+  "changelogUrl": "https://community.webcon.com/download/changelog/466?q=a8d6b3c",
   "changelogUrlType": "original"
 }

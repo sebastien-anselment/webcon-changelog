@@ -153,22 +153,41 @@ main {
   margin-right: 2px;
 }
 .chip {
-  width: auto;
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: stretch;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
   background: var(--group-bg);
   color: var(--text);
   font-size: 13px;
   line-height: 18px;
+  overflow: hidden;
 }
-.chip::after {
-  content: ' \2715';
-  font-size: 11px;
+.chip button {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.chip .chip-text {
+  padding: 3px 4px 3px 10px;
+}
+.chip .chip-x {
+  padding: 3px 9px 3px 6px;
+  font-size: 12px;
   opacity: 0.75;
 }
 .chip:hover {
   border-color: var(--accent);
+}
+.chip .chip-x:hover {
+  opacity: 1;
+  background: var(--border-soft, var(--border));
 }
 .filter-count {
   display: inline-block;

@@ -85,11 +85,9 @@
     Object.assign(state.range, range);
     const { from, to } = state.range;
     if (from && to && version(from, to) > 0) Object.assign(state.range, { from: to, to: from });
-    // A range spans years: a year filter at the same time would cut it.
-    if (rangeActive() && state.year.size) {
-      state.year.clear();
-      clearYearQuery();
-    }
+    // Years outside the range are dropped in updateBuildChoices; a year inside
+    // it narrows the range.
+    if (rangeActive()) clearYearQuery();
     writeRangeQuery();
   }
   function rangeBox() {
@@ -235,6 +233,15 @@
     });
   });
   function updateBuildChoices() {
+    // With a range, only years that have a build in it can be picked.
+    const rangeYears = new Set(values.build.filter(inRange).map((build) => build.split('.')[0]));
+    if (rangeActive()) {
+      for (const year of [...state.year]) if (!rangeYears.has(year)) state.year.delete(year);
+    }
+    for (const details of widgets.year)
+      details.querySelectorAll('.choice-list label').forEach((label) => {
+        label.hidden = rangeActive() && !rangeYears.has(label.dataset.value);
+      });
     const allowed = new Set(
       values.build.filter((build) => !state.year.size || state.year.has(build.split('.')[0])),
     );
@@ -286,21 +293,48 @@
   }
   // Active filters as removable chips below the bar, and their number on the
   // Filters button (phones).
+  // Open the filters (the sheet on phones) at the setting a chip stands for.
+  function showFilter(target) {
+    const sheet = $('filterSheet');
+    if (getComputedStyle($('filterToggle')).display !== 'none' && !sheet.classList.contains('open'))
+      $('filterToggle').click();
+    if (target === 'search') return $('qTop').focus();
+    if (target === 'group') return $('group').focus();
+    const details = widgets[target === 'range' ? 'build' : target][0];
+    if (!details) return;
+    details.open = true;
+    details.scrollIntoView({ block: 'nearest' });
+    // After the dropdown's own toggle handling, which focuses its search field.
+    setTimeout(() => {
+      const from = target === 'range' && details.querySelector('select[data-range=from]');
+      (from || details.querySelector('summary')).focus();
+    }, 50);
+  }
   function renderChips() {
     const groups = [];
     let count = 0;
-    const chip = (text, label, remove) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'chip';
-      button.textContent = text;
-      button.setAttribute('aria-label', 'Remove ' + label + ' filter ' + text);
-      button.addEventListener('click', () => {
+    // The chip text opens the matching filter, only × removes it.
+    const chip = (text, label, remove, target) => {
+      const box = document.createElement('span');
+      box.className = 'chip';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'chip-text';
+      open.textContent = text;
+      open.setAttribute('aria-label', 'Change ' + label + ' filter ' + text);
+      open.addEventListener('click', () => showFilter(target));
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'chip-x';
+      x.textContent = '×';
+      x.setAttribute('aria-label', 'Remove ' + label + ' filter ' + text);
+      x.addEventListener('click', () => {
         remove();
         sync();
         render();
       });
-      return button;
+      box.append(open, x);
+      return box;
     };
     const group = (label, buttons) => {
       const box = document.createElement('span');
@@ -311,13 +345,14 @@
       box.append(name, ...buttons);
       groups.push(box);
     };
-    if (state.q.trim()) group('Search', [chip('“' + state.q.trim() + '”', 'search', () => (state.q = ''))]);
+    if (state.q.trim())
+      group('Search', [chip('“' + state.q.trim() + '”', 'search', () => (state.q = ''), 'search')]);
     if (rangeActive()) {
       count++;
       const builds = values.build.filter(inRange).length;
       group('Range', [
         chip(rangeText() + ' (' + builds + (builds === 1 ? ' build)' : ' builds)'), 'range', () =>
-          setRange({ from: '', to: '', includeFrom: false }),
+          setRange({ from: '', to: '', includeFrom: false }), 'range',
         ),
       ]);
     }
@@ -328,20 +363,30 @@
       group(
         labels[field],
         selected.map((value) =>
-          chip(value || '(empty)', labels[field], () => {
-            state[field].delete(value);
-            if (field === 'year') clearYearQuery();
-          }),
+          chip(
+            value || '(empty)',
+            labels[field],
+            () => {
+              state[field].delete(value);
+              if (field === 'year') clearYearQuery();
+            },
+            field,
+          ),
         ),
       );
     }
     if (state.group) {
       count++;
       group('Group by', [
-        chip(labels[state.group] || state.group, 'grouping', () => {
-          state.group = '';
-          $('group').value = '';
-        }),
+        chip(
+          labels[state.group] || state.group,
+          'grouping',
+          () => {
+            state.group = '';
+            $('group').value = '';
+          },
+          'group',
+        ),
       ]);
     }
     $('chips').replaceChildren(...groups);
